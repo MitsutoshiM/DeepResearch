@@ -6,19 +6,12 @@ from qwen_agent.tools.base import BaseTool, register_tool
 from typing import List
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-# MAX_MULTIQUERY_NUM = os.environ.get("MAX_MULTIQUERY_NUM", 3)
-# JINA_API_KEY = os.environ.get("JINA_API_KEY")
-# DASHSCOPE_KEY = os.environ.get('DASHSCOPE_API_KEY')
-MAX_MULTIQUERY_NUM = os.getenv("MAX_MULTIQUERY_NUM", 3)
+MAX_MULTIQUERY_NUM = int(os.getenv("MAX_MULTIQUERY_NUM", 3))
 JINA_API_KEY = os.getenv("JINA_API_KEY")
 DASHSCOPE_KEY = os.getenv('DASHSCOPE_API_KEY')
 OPENAI_API_KEY = os.getenv('OPENAI_API_KEY')
 OPENAI_API_BASE = os.getenv('OPENAI_API_BASE')
 GPT5MINI_MODEL_NAME = os.getenv('GPT5MINI_MODEL_NAME')
-print("GPT5MINI_MODEL_NAME:", GPT5MINI_MODEL_NAME)
-print("OPENAI_API_KEY:", OPENAI_API_KEY)
-print("OPENAI_API_BASE:", OPENAI_API_BASE)
-print("JINA_API_KEY:", JINA_API_KEY)
 
 extractor_prompt = """Please process the following webpage content and user goal to extract relevant information:
 

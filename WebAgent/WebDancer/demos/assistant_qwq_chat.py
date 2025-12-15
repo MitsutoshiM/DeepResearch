@@ -7,11 +7,14 @@ from qwen_agent.agents import Assistant
 from qwen_agent.utils.output_beautify import typewriter_print
 
 from demos.agents.search_agent import SearchAgent
+from demos.agents.evaluate_agent import EvaluateAgent
+from demos.agents.agents import StockSelectorHub
 from demos.llm.oai import TextChatAtOAI
 from demos.llm.qwen_dashscope import QwenChatAtDS
 from demos.gui.web_ui import WebUI
 from demos.utils.date import date2str, get_date_now
 from demos.tools import Visit, Search
+from demos.agents.ja_prompts import SE_SYSTEM_PROMPT, SE_USER_PROMPT, EV_SYSTEM_PROMPT, EV_USER_PROMPT
 
 load_dotenv()
 
@@ -24,7 +27,7 @@ OPEN_ROUTER_API_KEY = os.environ.get('OPEN_ROUTER_API_KEY')
 
 
 
-def init_dev_search_agent_service(name: str = 'SEARCH', port: int = 8002, desc: str = '初版', reasoning: bool = True, max_llm_calls: int = 20, tools = ['search', 'visit'], addtional_agent = None, llm_type: str = "azure", stream: bool = False) -> SearchAgent:
+def init_dev_search_agent_service(name: str = 'SEARCHER', port: int = 8002, desc: str = '初版', reasoning: bool = True, max_llm_calls: int = 20, tools = ['search', 'visit'], addtional_agent = None, llm_type: str = "azure", stream: bool = False) -> SearchAgent:
     init_cfg = {
         'model': MODEL_NAME,
         'model_type': 'oai',
@@ -60,21 +63,14 @@ def init_dev_search_agent_service(name: str = 'SEARCH', port: int = 8002, desc: 
 
     llm_cfg = TextChatAtOAI(init_cfg)
 
-    def make_system_prompt():  # with chinese language.
-        system_message="You are a Web Information Seeking Master. Your task is to thoroughly seek the internet for information and provide accurate answers to questions." \
-                       "And you are also a Location-Based Services (LBS) assistant designed to help users find location-specific information." \
-                        "No matter how complex the query, you will not give up until you find the corresponding information.\n\nAs you proceed, adhere to the following principles:\n\n" \
-                        "1. **Persistent Actions for Answers**: You will engage in many interactions, delving deeply into the topic to explore all possible aspects until a satisfactory answer is found.\n\n" \
-                        "2. **Repeated Verification**: Before presenting a Final Answer, you will **cross-check** and **validate the information** you've gathered to confirm its accuracy and reliability.\n\n" \
-                        "3. **Attention to Detail**: You will carefully analyze each information source to ensure that all data is current, relevant, and from credible origins.\n\n" \
-                        f"Please note that the current datetime is [{date2str(get_date_now(), with_week=True)}]. When responding, consider the time to provide contextually relevant information."
-        return system_message
-    
+    def make_serch_system_prompt() -> str:
+        return SE_SYSTEM_PROMPT
+
     bot = SearchAgent(
         llm=llm_cfg,
         function_list=tools,
         system_message="",
-        name=f'WebDancer',
+        name=name,
         description=f"I am WebDancer, a web information seeking agent, welcome to try!",
         extra={
             'reasoning': reasoning,
@@ -82,77 +78,105 @@ def init_dev_search_agent_service(name: str = 'SEARCH', port: int = 8002, desc: 
             'stream': stream,
         },
         addtional_agent = addtional_agent,
-        make_system_prompt = make_system_prompt,
-        # custom_user_prompt='''
-        # The assistant starts with one or more cycles of (thinking about which tool to use -> performing tool call -> waiting for tool response), and ends with (thinking about the answer -> answer of the question).
-        # The thinking processes, tool calls, tool responses, and answer are enclosed within their tags. There could be multiple thinking processes, tool calls, tool call parameters and tool response parameters.
-        # Example response:
-        # <think> thinking process here </think>
-        # <tool_call>
-        # {"name": "tool name here", "arguments": {"parameter name here": parameter value here, "another parameter name here": another parameter value here, ...}}
-        # </tool_call>
-        # <tool_response>
-        # tool_response here
-        # </tool_response>
-        # <think> thinking process here </think>
-        # <tool_call>
-        # {"name": "another tool name here", "arguments": {...}}
-        # </tool_call>
-        # <tool_response>
-        # tool_response here
-        # </tool_response>
-        # (more thinking processes, tool calls and tool responses here)
-        # <think> thinking process here </think>
-        # <answer> answer here </answer>
-
-        # User: ''',
-        custom_user_prompt='''
-        The assistant starts with one or more cycles of (thinking about which tool to use -> performing tool call -> waiting for tool response), and ends with (thinking about the answer -> answer of the question).
-        The thinking processes, tool calls, tool responses, and answer are enclosed within their tags. 
-        You can use a tool only one time for each tool call.
-        Example tagsd responses:
-        - example 1:
-        <think> thinking process here </think>
-        <tool_call>
-        {"name": "tool name here", "arguments": {"parameter name here": parameter value here, "another parameter name here": another parameter value here, ...}}
-        </tool_call>
-        <tool_response>
-        tool_response here
-        </tool_response>
-        - example 2:
-        <think> thinking process here </think>
-        <tool_call>
-        {"name": "another tool name here", "arguments": {...}}
-        </tool_call>
-        <tool_response>
-        tool_response here
-        </tool_response>
-        - example 2:
-        <think> thinking process here </think>
-        <answer> answer here </answer>
-
-        User: '''
+        make_system_prompt = make_serch_system_prompt,
+        custom_user_prompt=SE_USER_PROMPT
     )
-
     return bot
 
 
+def init_dev_evaluate_agent_service(name: str = 'EVALUATER', port: int = 8002, desc: str = '初版', reasoning: bool = True, max_llm_calls: int = 20, tools = ['search', 'visit'], addtional_agent = None, llm_type: str = "azure", stream: bool = False) -> EvaluateAgent:
+    init_cfg = {
+        'model': MODEL_NAME,
+        'model_type': 'oai',
+        'model_server': OPENAI_API_BASE,
+        'api_key': OPENAI_API_KEY,
+        'generate_cfg': {
+            'fncall_prompt_type': 'nous',
+            # 'temperature': 0.6,
+            # 'top_p': 0.95,
+            # 'top_k': -1,
+            'repetition_penalty': 1.1,
+            'max_completion_tokens': 32768,
+            # 'stream_options': {
+            #     'include_usage': True,
+            # },
+            'timeout': 3000
+        },
+        'llm_type': llm_type,
+    }
+
+    if stream:
+        init_cfg['generate_cfg']['stream_options'] = {
+            'include_usage': True,
+        }
+    if llm_type == "local":
+        init_cfg["model_server"] = f'http://127.0.0.1:{port}/v1',
+        init_cfg["api_key"] = 'EMPTY'
+
+    if llm_type == "openai":
+        init_cfg["model_server"] = OPEN_ROUTER_API_BASE,
+        init_cfg["api_key"] = OPEN_ROUTER_API_KEY
+
+
+    llm_cfg = TextChatAtOAI(init_cfg)
+
+    def make_evaluate_system_prompt():
+        return EV_SYSTEM_PROMPT
+    
+    bot = EvaluateAgent(
+        llm=llm_cfg,
+        function_list=tools,
+        system_message="",
+        name=name,
+        description=f"I am WebDancer, a web information seeking agent, welcome to try!",
+        extra={
+            'reasoning': reasoning,
+            'max_llm_calls': max_llm_calls,
+            'stream': stream,
+        },
+        addtional_agent = addtional_agent,
+        make_system_prompt = make_evaluate_system_prompt,
+        custom_user_prompt=EV_USER_PROMPT    
+    )
+    return bot
 
 def app_gui():
-    agents = []
-    for name, port, desc, reasoning, max_llm_calls, tools in [
-        ('WebDancer-QwQ-32B', 8004, '...', True, 50, ['search', 'visit']), # ここ変えるべき、azureもqwenも選択できるようにできそう
-    ]:
-        search_bot_dev = init_dev_search_agent_service(
-            name=name,
-            port=port,
-            desc=desc,
-            reasoning=reasoning,
-            max_llm_calls=max_llm_calls,
-            tools=tools,
-        )
-        agents.append(search_bot_dev)
+    # agents = []
+    # for name, port, desc, reasoning, max_llm_calls, tools in [
+    #     ('WebDancer-QwQ-32B', 8004, '...', True, 50, ['search', 'visit']),
+    # ]:
+    se_agent = init_dev_search_agent_service()
+    ev_agents = []
+    for _ in range(300):
+        ev_agents.append(init_dev_evaluate_agent_service())
 
+    agent_hub = StockSelectorHub(
+        se_agent=se_agent,
+        # ev_agent=ev_agent,
+        ev_agents=ev_agents,
+            # llm={
+            #     'model': MODEL_NAME,
+            #     'model_type': 'oai',
+            #     'model_server': OPENAI_API_BASE,
+            #     'api_key': OPENAI_API_KEY,
+            #     'generate_cfg': {
+            #         'fncall_prompt_type': 'nous',
+            #         # 'temperature': 0.6,
+            #         # 'top_p': 0.95,
+            #         # 'top_k': -1,
+            #         'repetition_penalty': 1.1,
+            #         'max_completion_tokens': 32768,
+            #         # 'stream_options': {
+            #         #     'include_usage': True,
+            #         # },
+            #         'timeout': 3000
+            #     },
+            #     'llm_type': llm_type,
+            # },
+            # system_message="",
+            # name='Stock Selector Hub',
+            # description='An agent hub to select stocks based on user criteria.',
+    )
 
     chatbot_config = {
         'prompt.suggestions': [
@@ -176,7 +200,7 @@ def app_gui():
     }
     messages = {'role': 'user', 'content': 'introduce yourself'}
     WebUI(
-        agent=agents,
+        agent=agent_hub,
         chatbot_config=chatbot_config,
     ).run(
         message=messages,

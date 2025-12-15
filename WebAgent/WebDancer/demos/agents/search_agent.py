@@ -41,7 +41,7 @@ class SearchAgent(Assistant):
         return messages
     def _run(self,
              messages: List[Message],
-             lang: Literal['en', 'zh'] = 'zh',
+             lang: Literal['en', 'zh'] = 'en',
              knowledge: str = '',
              **kwargs) -> Iterator[List[Message]]:
         messages = self._prepend_knowledge_prompt(messages=messages, lang=lang, knowledge=knowledge, **kwargs)
@@ -83,7 +83,10 @@ class SearchAgent(Assistant):
                 response.extend(output)
                 messages.extend(output)
                 used_any_tool = False
+                answer_found = False
                 for out in output:
+                    if isinstance(out.content, str) and '<answer>' in out.content: #追加
+                        answer_found = True
                     use_tool, tool_name, tool_args, _ = self._detect_tool(out)
                     logger.info(f"{self.name} use_tool: {use_tool}, tool_name: {tool_name}, tool_args: {tool_args}")
                     if use_tool:
@@ -97,9 +100,12 @@ class SearchAgent(Assistant):
                         response.append(fn_msg)
                         yield response
                         used_any_tool = True
-                        break  # After using a tool, restart the LLM call loop # 追加
-                if not used_any_tool:
-                    logger.info(f'{self.name} not used any tool, skip out')
+                        # break  # After using a tool, restart the LLM call loop # 追加
+                # if not used_any_tool:
+                #     logger.info(f'{self.name} not used any tool, skip out')
+                    # break
+                if answer_found:
+                    logger.info(f'{self.name} produced an answer, skip out')
                     break
         yield response
 
@@ -114,4 +120,3 @@ class SearchAgent(Assistant):
             print(new_messages)
             for rsp in self.addtional_agent._run(messages=new_messages, **kwargs):
                 yield new_response + rsp
-        

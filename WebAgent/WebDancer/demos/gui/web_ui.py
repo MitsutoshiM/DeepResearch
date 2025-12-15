@@ -280,17 +280,17 @@ class WebUI:
             return
 
         num_input_bubbles = len(_chatbot) - 1
-        num_output_bubbles = 1
+        # num_output_bubbles = 1  # old: singleバブルに複数エージェント分のスロットを詰める
         _chatbot[-1][1] = [None for _ in range(len(self.agent_list))]
 
         logger.info('agent_run input:_agent_selector %s' % _agent_selector)
         agent_runner = self.agent_list[_agent_selector or 0]
         if self.agent_hub:
             agent_runner = self.agent_hub
-        agent_runner.function_map
+        # agent_runner.function_map
 
         responses = []
-        for responses in agent_runner.run(_history, **self.run_kwargs):
+        for responses in agent_runner.run(_history, **self.run_kwargs): ## ここでagentのrunが呼ばれる
             if not responses:
                 continue
             if responses[-1][CONTENT] == PENDING_USER_INPUT:
@@ -303,18 +303,25 @@ class WebUI:
             if display_responses[-1][CONTENT] is None:
                 continue
 
-            while len(display_responses) > num_output_bubbles:
-                # Create a new chat bubble
-                _chatbot.append([None, None])
-                _chatbot[-1][1] = [None for _ in range(len(self.agent_list))]
-                num_output_bubbles += 1
+            # old: 1バブルの中に複数エージェントのスロットを積む
+            # while len(display_responses) > num_output_bubbles:
+            #     _chatbot.append([None, None])
+            #     _chatbot[-1][1] = [None for _ in range(len(self.agent_list))]
+            #     num_output_bubbles += 1
+            # for i, rsp in enumerate(display_responses):
+            #     agent_index = self._get_agent_index_by_name(rsp[NAME])
+            #     _chatbot[num_input_bubbles + i][1][agent_index] = rsp[CONTENT]
 
-            assert num_output_bubbles == len(display_responses)
-            assert num_input_bubbles + num_output_bubbles == len(_chatbot)
-
+            # new: 1レスポンス=1バブルで分けて表示
             for i, rsp in enumerate(display_responses):
+                if i == 0:
+                    target_idx = num_input_bubbles
+                else:
+                    _chatbot.append([None, [None for _ in range(len(self.agent_list))]])
+                    target_idx = len(_chatbot) - 1
+
                 agent_index = self._get_agent_index_by_name(rsp[NAME])
-                _chatbot[num_input_bubbles + i][1][agent_index] = rsp[CONTENT]
+                _chatbot[target_idx][1][agent_index] = rsp[CONTENT]
 
             if len(self.agent_list) > 1:
                 _agent_selector = agent_index
